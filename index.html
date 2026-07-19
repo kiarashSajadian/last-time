@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Last Time</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- ============================================================
+     FIREBASE SDK (loaded from Google's CDN, compat build so no
+     bundler is needed — works as a single static HTML file)
+     ============================================================ -->
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+
+<style>
+  :root {
+    --ink-navy: #1C2333;
+    --ink-navy-deep: #14192A;
+    --paper: #EFE6D2;
+    --ink: #2B2416;
+    --off-white: #E9E2D0;
+    --off-white-dim: #B9B4A6;
+    --accent-brass: #C08A3E;
+    --accent-teal: #3E6B66;
+    --accent-rose: #A8453B;
+    --rule: rgba(43, 36, 22, 0.14);
+    --rule-dark: rgba(233, 226, 208, 0.14);
+    --radius: 3px;
+    --font-display: 'Courier Prime', monospace;
+    --font-body: 'Inter', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--ink-navy);
+    background-image:
+      radial-gradient(ellipse at top left, rgba(192,138,62,0.06), transparent 55%),
+      radial-gradient(ellipse at bottom right, rgba(62,107,102,0.08), transparent 55%);
+    color: var(--off-white);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font-family: inherit; cursor: pointer; }
+  input, textarea, select { font-family: inherit; }
+
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 18px 90px; }
+
+  /* ---- Auth screen ---- */
+  #authScreen {
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 20px;
+  }
+  #authScreen .stamp {
+    font-family: var(--font-display); font-weight: 700; font-size: 12px;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--accent-brass); border: 1px solid var(--accent-brass);
+    padding: 3px 7px; border-radius: 2px; transform: rotate(-2deg); margin-bottom: 10px; display: inline-block;
+  }
+  #authScreen h1 { font-family: var(--font-display); font-size: 32px; margin: 0 0 8px; }
+  #authScreen p { color: var(--off-white-dim); font-size: 14px; max-width: 320px; margin: 0 0 26px; line-height: 1.6; }
+  .google-btn {
+    display: flex; align-items: center; gap: 10px; background: #fff; color: #3c4043;
+    border: 1px solid rgba(0,0,0,0.1); border-radius: 4px; padding: 11px 20px;
+    font-size: 14px; font-weight: 600; box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+  }
+  .google-btn:hover { box-shadow: 0 3px 10px rgba(0,0,0,0.35); }
+  .google-btn svg { width: 18px; height: 18px; }
+  #authError { color: var(--accent-rose); font-size: 12.5px; margin-top: 14px; max-width: 320px; }
+  #authLoading { color: var(--off-white-dim); font-size: 13px; }
+
+  /* ---- Header ---- */
+  header.top {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    border-bottom: 1px solid var(--rule-dark);
+    padding-bottom: 16px; margin-bottom: 18px;
+    flex-wrap: wrap; gap: 10px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand .stamp {
+    font-family: var(--font-display); font-weight: 700; font-size: 12px;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--accent-brass); border: 1px solid var(--accent-brass);
+    padding: 3px 7px; border-radius: 2px; transform: rotate(-2deg);
+  }
+  .brand h1 { font-family: var(--font-display); font-weight: 700; font-size: 25px; margin: 0; letter-spacing: -0.01em; }
+  .top-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .top-meta { font-size: 12px; color: var(--off-white-dim); }
+  .header-actions { display: flex; gap: 10px; align-items: center; }
+  .link-btn {
+    background: none; border: none; color: var(--off-white-dim); font-size: 11.5px;
+    text-decoration: underline; padding: 2px 0;
+  }
+  .link-btn:hover { color: var(--off-white); }
+  .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-teal); display: inline-block; margin-right: 5px; }
+  .sync-dot.offline { background: var(--accent-rose); }
+
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .controls input[type="text"] {
+    background: var(--ink-navy-deep); border: 1px solid var(--rule-dark);
+    color: var(--off-white); padding: 9px 12px; border-radius: var(--radius);
+    font-size: 13.5px; min-width: 170px; flex: 1;
+  }
+  .controls input::placeholder { color: var(--off-white-dim); }
+  .controls input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent-brass); outline-offset: 1px; }
+  select.tagfilter {
+    background: var(--ink-navy-deep); border: 1px solid var(--rule-dark);
+    color: var(--off-white); padding: 9px 10px; border-radius: var(--radius); font-size: 13px;
+  }
+  .btn { border: none; border-radius: var(--radius); padding: 9px 16px; font-size: 13.5px; font-weight: 600; transition: transform 0.08s ease, opacity 0.15s ease; }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--accent-brass); color: #221806; }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-ghost { background: transparent; color: var(--off-white); border: 1px solid var(--rule-dark); }
+  .btn-ghost:hover { border-color: var(--off-white-dim); }
+  .btn-sm { padding: 6px 11px; font-size: 12.5px; }
+  .btn-teal { background: var(--accent-teal); color: #EAF3F1; }
+
+  .group-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 18px; }
+  .pill {
+    background: var(--ink-navy-deep); border: 1px solid var(--rule-dark); color: var(--off-white-dim);
+    padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;
+  }
+  .pill.active { background: var(--accent-brass); color: #221806; border-color: var(--accent-brass); }
+
+  .add-panel {
+    background: var(--ink-navy-deep); border: 1px solid var(--rule-dark);
+    border-radius: var(--radius); padding: 16px; margin-bottom: 22px;
+    display: none; gap: 10px; flex-wrap: wrap; align-items: flex-end;
+  }
+  .add-panel.open { display: flex; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--off-white-dim); }
+  .field input, .field select {
+    background: var(--ink-navy); border: 1px solid var(--rule-dark); color: var(--off-white);
+    padding: 8px 10px; border-radius: var(--radius); font-size: 13.5px; min-width: 150px;
+  }
+  .field.narrow input { min-width: 90px; width: 90px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+
+  .card { background: var(--paper); color: var(--ink); border-radius: var(--radius); position: relative; padding: 16px 16px 14px; overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,0.22); }
+  .card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; }
+  .card.rec-fresh::before { background: var(--accent-teal); }
+  .card.rec-mid::before { background: var(--accent-brass); }
+  .card.rec-stale::before { background: var(--accent-rose); }
+  .card.rec-none::before { background: var(--off-white-dim); }
+  .card.is-archived { opacity: 0.6; }
+
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; padding-left: 4px; }
+  .head-left { display: flex; gap: 10px; align-items: center; }
+  .avatar {
+    width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--accent-teal); color: #EAF3F1; font-weight: 700; font-size: 13px;
+    font-family: var(--font-display);
+  }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .card-title { font-weight: 700; font-size: 15px; line-height: 1.25; }
+  .card-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+  .card-tag, .card-group {
+    display: inline-block; font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--accent-teal); font-weight: 600;
+  }
+  .card-group { color: rgba(43,36,22,0.45); }
+  .card-actions { display: flex; gap: 3px; flex-shrink: 0; }
+  .icon-btn { background: none; border: none; color: rgba(43,36,22,0.4); font-size: 14px; padding: 2px 4px; line-height: 1; }
+  .icon-btn:hover { color: var(--ink); }
+  .icon-btn.pinned { color: var(--accent-brass); }
+
+  .overdue-badge {
+    display: inline-block; margin-top: 6px; margin-left: 4px; font-size: 10px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.04em; color: #fff; background: var(--accent-rose);
+    padding: 2px 7px; border-radius: 10px;
+  }
+
+  .big-number { font-family: var(--font-display); font-weight: 700; font-size: 32px; line-height: 1; padding-left: 4px; margin-top: 8px; }
+  .big-unit { font-size: 13px; font-weight: 400; margin-left: 6px; color: rgba(43,36,22,0.6); }
+  .freq-line, .history-summary { font-size: 11.5px; color: rgba(43,36,22,0.55); padding-left: 4px; margin-top: 3px; }
+  .card hr.ledger-rule { border: none; border-top: 1px dashed rgba(43,36,22,0.28); margin: 10px 0; }
+  .last-note { font-size: 12.5px; color: rgba(43,36,22,0.72); padding-left: 4px; min-height: 16px; line-height: 1.4; margin-bottom: 10px; }
+  .last-note .when { color: rgba(43,36,22,0.5); font-size: 11px; display: block; margin-top: 2px; }
+
+  .card-footer { display: flex; gap: 8px; padding-left: 4px; flex-wrap: wrap; }
+
+  .log-panel { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(43,36,22,0.28); flex-direction: column; gap: 8px; }
+  .log-panel.open { display: flex; }
+  .log-panel textarea { resize: vertical; min-height: 50px; border-radius: var(--radius); border: 1px solid rgba(43,36,22,0.25); padding: 8px; font-size: 13px; background: #fff8ea; color: var(--ink); width: 100%; }
+  .note-row { display: flex; gap: 6px; align-items: flex-start; }
+  .note-row textarea { flex: 1; }
+  .mic-btn { background: #fff8ea; border: 1px solid rgba(43,36,22,0.25); border-radius: var(--radius); width: 34px; height: 34px; flex-shrink: 0; font-size: 15px; color: rgba(43,36,22,0.7); }
+  .mic-btn.recording { background: var(--accent-rose); color: #fff; border-color: var(--accent-rose); }
+  .log-panel input[type="text"], .log-panel input[type="datetime-local"] {
+    border-radius: var(--radius); border: 1px solid rgba(43,36,22,0.25); padding: 7px 9px;
+    font-size: 12.5px; background: #fff8ea; color: var(--ink); width: 100%;
+  }
+  .two-col { display: flex; gap: 8px; }
+  .two-col > * { flex: 1; }
+  .log-panel-actions { display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+
+  .history-list { margin-top: 8px; padding-left: 4px; display: none; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
+  .history-list.open { display: flex; }
+  .history-item { font-size: 12px; border-left: 2px solid rgba(43,36,22,0.15); padding-left: 8px; display: flex; justify-content: space-between; gap: 6px; }
+  .history-item .h-text { color: rgba(43,36,22,0.8); }
+  .history-item .h-date { color: rgba(43,36,22,0.5); white-space: nowrap; font-size: 11px; }
+  .history-item button { background: none; border: none; color: rgba(168,69,59,0.6); font-size: 11px; padding: 0 0 0 6px; }
+
+  .empty { text-align: center; padding: 70px 20px; color: var(--off-white-dim); }
+  .empty .stamp-big {
+    font-family: var(--font-display); font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--accent-brass); border: 1px dashed var(--accent-brass); display: inline-block;
+    padding: 10px 18px; transform: rotate(-1.5deg); margin-bottom: 16px;
+  }
+  .empty p { font-size: 13.5px; max-width: 360px; margin: 0 auto; line-height: 1.6; }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--accent-brass); color: #221806; padding: 10px 18px; border-radius: var(--radius);
+    font-size: 13px; font-weight: 600; opacity: 0; transition: all 0.25s ease; pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.3); max-width: 90vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  #appScreen { display: none; }
+
+  @media (max-width: 480px) {
+    .brand h1 { font-size: 20px; }
+    .big-number { font-size: 27px; }
+    .add-panel { flex-direction: column; align-items: stretch; }
+    .field input, .field select { min-width: 0; width: 100%; }
+    .top-right { align-items: flex-start; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- ============ AUTH SCREEN ============ -->
+<div id="authScreen">
+  <span class="stamp">Logbook</span>
+  <h1>Last Time</h1>
+  <p>Sign in with Google to keep your log synced between your phone and laptop.</p>
+  <button class="google-btn" id="signInBtn">
+    <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+    Sign in with Google
+  </button>
+  <div id="authLoading" style="display:none;">Connecting…</div>
+  <div id="authError"></div>
+</div>
+
+<!-- ============ APP SCREEN ============ -->
+<div id="appScreen">
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Last Time</h1>
+      <span class="stamp">Logbook</span>
+    </div>
+    <div class="top-right">
+      <div class="top-meta" id="topMeta"></div>
+      <div class="header-actions">
+        <span id="syncStatus"><span class="sync-dot"></span>synced</span>
+        <button class="link-btn" id="exportBtn">Export backup</button>
+        <button class="link-btn" id="signOutBtn">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="controls">
+    <input type="text" id="searchInput" placeholder="Search entries…" />
+    <select class="tagfilter" id="tagFilter"><option value="">All tags</option></select>
+    <select class="tagfilter" id="sortSelect">
+      <option value="stale">Most overdue first</option>
+      <option value="fresh">Most recent first</option>
+      <option value="name">Name (A–Z)</option>
+    </select>
+    <button class="btn btn-primary" id="openAddBtn">+ New entry</button>
+  </div>
+
+  <div class="group-pills" id="groupPills">
+    <button class="pill active" data-group="">All</button>
+    <button class="pill" data-group="person">People</button>
+    <button class="pill" data-group="habit">Habits</button>
+    <button class="pill" data-group="event">Events</button>
+    <button class="pill" data-group="other">Other</button>
+    <button class="pill" id="archivedPill">Show archived</button>
+  </div>
+
+  <div class="add-panel" id="addPanel">
+    <div class="field">
+      <label for="newName">What are you tracking?</label>
+      <input type="text" id="newName" placeholder="e.g. Talked to Sam" />
+    </div>
+    <div class="field">
+      <label for="newGroup">Type</label>
+      <select id="newGroup">
+        <option value="person">Person</option>
+        <option value="habit">Habit</option>
+        <option value="event">Event</option>
+        <option value="other" selected>Other</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="newTag">Tag (optional)</label>
+      <input type="text" id="newTag" placeholder="e.g. friends" />
+    </div>
+    <div class="field narrow">
+      <label for="newReminder">Remind after (days)</label>
+      <input type="number" id="newReminder" min="1" placeholder="e.g. 14" />
+    </div>
+    <div class="field">
+      <label for="newAvatar">Photo (optional)</label>
+      <input type="file" id="newAvatar" accept="image/*" />
+    </div>
+    <button class="btn btn-primary" id="saveNewBtn">Add</button>
+    <button class="btn btn-ghost" id="cancelNewBtn">Cancel</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="emptyState" style="display:none;">
+    <div class="stamp-big">Nothing logged yet</div>
+    <p>Add something you want to track — a friend, a habit, anything — then log it whenever it happens. Last Time will keep count of the days since.</p>
+  </div>
+</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   FIREBASE CONFIG — replace with your own project's config.
+   Get this from: Firebase Console → Project settings → General
+   → "Your apps" → Web app → SDK setup and configuration.
+   This object is safe to expose publicly — it is not a secret;
+   access is controlled by Firestore security rules, not by
+   hiding this config. See the setup README for full steps.
+   ============================================================ */
+const firebaseConfig = {
+  apiKey: "AIzaSyDQ-TUGzDGv60zUUQxZ69AZ-pqjgf5VeXA",
+  authDomain: "last-time-app-41543.firebaseapp.com",
+  projectId: "last-time-app-41543",
+  storageBucket: "last-time-app-41543.firebasestorage.app",
+  messagingSenderId: "641467930724",
+  appId: "1:641467930724:web:675be807c1615be3606771"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+(function(){
+  let items = [];
+  let loaded = false;
+  let activeGroup = '';
+  let showArchived = false;
+  let currentUser = null;
+  let unsubscribeSnapshot = null;
+  const speechSupported = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  const grid = document.getElementById('grid');
+  const emptyState = document.getElementById('emptyState');
+  const tagFilter = document.getElementById('tagFilter');
+  const sortSelect = document.getElementById('sortSelect');
+  const searchInput = document.getElementById('searchInput');
+  const topMeta = document.getElementById('topMeta');
+  const authScreen = document.getElementById('authScreen');
+  const appScreen = document.getElementById('appScreen');
+  const authError = document.getElementById('authError');
+  const authLoading = document.getElementById('authLoading');
+  const syncStatus = document.getElementById('syncStatus');
+
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function showToast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(()=> t.classList.remove('show'), 2000);
+  }
+
+  /* ---------------- Auth ---------------- */
+  document.getElementById('signInBtn').onclick = () => {
+    authError.textContent = '';
+    authLoading.style.display = 'block';
+    const provider = new firebase.auth.GoogleAuthProvider();
+    auth.signInWithPopup(provider).catch(err => {
+      authLoading.style.display = 'none';
+      authError.textContent = 'Sign-in failed: ' + err.message;
+    });
+  };
+  document.getElementById('signOutBtn').onclick = () => auth.signOut();
+
+  auth.onAuthStateChanged(user => {
+    authLoading.style.display = 'none';
+    if (user) {
+      currentUser = user;
+      authScreen.style.display = 'none';
+      appScreen.style.display = 'block';
+      subscribeItems();
+    } else {
+      currentUser = null;
+      appScreen.style.display = 'none';
+      authScreen.style.display = 'flex';
+      if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+      items = []; loaded = false;
+    }
+  });
+
+  function itemsRef(){
+    return db.collection('users').doc(currentUser.uid).collection('items');
+  }
+
+  function subscribeItems(){
+    if (unsubscribeSnapshot) unsubscribeSnapshot();
+    unsubscribeSnapshot = itemsRef().onSnapshot(
+      snapshot => {
+        items = snapshot.docs.map(d => Object.assign({ id: d.id }, d.data()));
+        loaded = true;
+        syncStatus.innerHTML = '<span class="sync-dot"></span>synced';
+        render();
+      },
+      err => {
+        syncStatus.innerHTML = '<span class="sync-dot offline"></span>sync error';
+        showToast('Sync error: ' + err.message);
+      }
+    );
+  }
+
+  async function createItem(data){
+    try {
+      const id = uid();
+      await itemsRef().doc(id).set(data);
+    } catch (e) { showToast('Could not save — check connection'); }
+  }
+  async function updateItemDoc(id, partial){
+    try { await itemsRef().doc(id).update(partial); }
+    catch (e) { showToast('Could not save — check connection'); }
+  }
+  async function deleteItemDoc(id){
+    try { await itemsRef().doc(id).delete(); }
+    catch (e) { showToast('Could not delete — check connection'); }
+  }
+
+  /* ---------------- Helpers ---------------- */
+  function toLocalInputValue(ts){
+    const d = new Date(ts);
+    const pad = n => String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  function formatElapsed(ts){
+    if (!ts) return { num: '—', unit: 'never logged', days: Infinity };
+    const diff = Date.now() - ts;
+    const min = Math.floor(diff / 60000);
+    const hr = Math.floor(diff / 3600000);
+    const day = Math.floor(diff / 86400000);
+    const daysExact = diff / 86400000;
+    if (min < 1) return { num: 0, unit: 'just now', days: daysExact };
+    if (min < 60) return { num: min, unit: min === 1 ? 'minute ago' : 'minutes ago', days: daysExact };
+    if (hr < 24) return { num: hr, unit: hr === 1 ? 'hour ago' : 'hours ago', days: daysExact };
+    return { num: day, unit: day === 1 ? 'day ago' : 'days ago', days: daysExact };
+  }
+  function recencyClass(days){
+    if (days === Infinity) return 'rec-none';
+    if (days < 3) return 'rec-fresh';
+    if (days < 14) return 'rec-mid';
+    return 'rec-stale';
+  }
+  function lastLog(item){
+    if (!item.logs || item.logs.length === 0) return null;
+    return item.logs.reduce((a,b)=> a.ts > b.ts ? a : b);
+  }
+  function firstLog(item){
+    if (!item.logs || item.logs.length === 0) return null;
+    return item.logs.reduce((a,b)=> a.ts < b.ts ? a : b);
+  }
+  function avgGapDays(item){
+    const logs = (item.logs||[]).slice().sort((a,b)=>a.ts-b.ts);
+    if (logs.length < 2) return null;
+    let total = 0;
+    for (let i=1;i<logs.length;i++) total += (logs[i].ts - logs[i-1].ts);
+    return (total / (logs.length-1)) / 86400000;
+  }
+  function fmtDate(ts){
+    return new Date(ts).toLocaleString(undefined, { month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit' });
+  }
+  function fmtDateShort(ts){
+    return new Date(ts).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' });
+  }
+  function groupEmoji(g){
+    return g === 'person' ? '👤' : g === 'habit' ? '🔁' : g === 'event' ? '📍' : '•';
+  }
+  function initials(name){
+    return name.trim().split(/\s+/).slice(0,2).map(w=>w[0]?.toUpperCase()||'').join('');
+  }
+
+  function rebuildTagFilter(){
+    const tags = Array.from(new Set(items.map(i=>i.tag).filter(Boolean))).sort();
+    const current = tagFilter.value;
+    tagFilter.innerHTML = '<option value="">All tags</option>' + tags.map(t=>`<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+    tagFilter.value = tags.includes(current) ? current : '';
+  }
+
+  function getVisibleItems(){
+    let list = items.filter(i => showArchived ? true : !i.archived);
+    const q = searchInput.value.trim().toLowerCase();
+    const tag = tagFilter.value;
+    if (activeGroup) list = list.filter(i => (i.group||'other') === activeGroup);
+    if (tag) list = list.filter(i => i.tag === tag);
+    if (q) list = list.filter(i => (i.name+' '+(i.tag||'')).toLowerCase().includes(q));
+
+    const sort = sortSelect.value;
+    const cmp = (a,b) => {
+      if (sort === 'name') return a.name.localeCompare(b.name);
+      const la = lastLog(a), lb = lastLog(b);
+      const ta = la ? la.ts : -1, tb = lb ? lb.ts : -1;
+      return sort === 'fresh' ? tb - ta : ta - tb;
+    };
+    const pinned = list.filter(i=>i.pinned).sort(cmp);
+    const rest = list.filter(i=>!i.pinned).sort(cmp);
+    return pinned.concat(rest);
+  }
+
+  function render(){
+    rebuildTagFilter();
+    const archivedCount = items.filter(i=>i.archived).length;
+    topMeta.textContent = items.length
+      ? `${items.filter(i=>!i.archived).length} tracked${archivedCount ? ' · ' + archivedCount + ' archived' : ''}`
+      : '';
+    document.getElementById('archivedPill').textContent = showArchived ? 'Hide archived' : 'Show archived';
+    document.getElementById('archivedPill').classList.toggle('active', showArchived);
+    const visible = getVisibleItems();
+    grid.innerHTML = '';
+    emptyState.style.display = items.length === 0 ? 'block' : 'none';
+    visible.forEach(item => grid.appendChild(renderCard(item)));
+  }
+
+  function renderCard(item){
+    const last = lastLog(item);
+    const first = firstLog(item);
+    const el = formatElapsed(last ? last.ts : null);
+    const isOverdue = item.reminderDays && el.days >= Number(item.reminderDays);
+    const avg = avgGapDays(item);
+    const logCount = (item.logs || []).length;
+    const card = document.createElement('div');
+    card.className = 'card ' + recencyClass(el.days) + (item.archived ? ' is-archived' : '');
+
+    const avatarHtml = item.avatar
+      ? `<img src="${item.avatar}" alt="">`
+      : (item.group === 'person' ? escapeHtml(initials(item.name)||'?') : groupEmoji(item.group));
+
+    card.innerHTML = `
+      <div class="card-head">
+        <div class="head-left">
+          <div class="avatar">${avatarHtml}</div>
+          <div>
+            <div class="card-title">${escapeHtml(item.name)}</div>
+            <div class="card-tags">
+              <span class="card-group">${(item.group||'other')}</span>
+              ${item.tag ? `<span class="card-tag">${escapeHtml(item.tag)}</span>` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="card-actions">
+          <button class="icon-btn ${item.pinned ? 'pinned' : ''}" data-act="pin" title="Pin">${item.pinned ? '★' : '☆'}</button>
+          <button class="icon-btn" data-act="edit" title="Edit">✎</button>
+          <button class="icon-btn" data-act="archive" title="${item.archived ? 'Unarchive' : 'Archive'}">${item.archived ? '⤴' : '🗄'}</button>
+          <button class="icon-btn" data-act="delete" title="Delete">✕</button>
+        </div>
+      </div>
+      <div class="big-number">${el.num}<span class="big-unit">${el.unit}</span></div>
+      ${isOverdue ? `<span class="overdue-badge">Overdue</span>` : ''}
+      ${avg !== null ? `<div class="freq-line">avg every ${avg < 1 ? Math.round(avg*24)+'h' : Math.round(avg)+'d'}</div>` : ''}
+      ${logCount > 0 ? `<div class="history-summary">${logCount} session${logCount===1?'':'s'} · since ${fmtDateShort(first.ts)}</div>` : ''}
+      <hr class="ledger-rule" />
+      <div class="last-note">
+        ${last ? (last.note ? escapeHtml(last.note) : '<em>No note</em>') : 'Nothing logged yet.'}
+        ${last ? `<span class="when">${fmtDate(last.ts)}</span>` : ''}
+      </div>
+      <div class="card-footer">
+        <button class="btn btn-teal btn-sm" data-act="openLog">Log now</button>
+        <button class="btn btn-ghost btn-sm" data-act="quickLog" title="Log now with same tag, no note">⟳ Repeat</button>
+        ${logCount ? `<button class="btn btn-ghost btn-sm" data-act="toggleHistory">History (${logCount})</button>` : ''}
+      </div>
+      <div class="log-panel" data-role="logPanel">
+        <div class="two-col">
+          <div class="field" style="min-width:0;">
+            <label>When</label>
+            <input type="datetime-local" data-role="dateInput" value="${toLocalInputValue(Date.now())}" max="${toLocalInputValue(Date.now())}">
+          </div>
+          <div class="field" style="min-width:0;">
+            <label>Tag</label>
+            <input type="text" data-role="tagInput" value="${item.tag ? escapeHtml(item.tag) : ''}">
+          </div>
+        </div>
+        <div class="note-row">
+          <textarea placeholder="Add a note (optional)" data-role="noteInput"></textarea>
+          ${speechSupported ? `<button type="button" class="mic-btn" data-act="mic" title="Dictate note">🎤</button>` : ''}
+        </div>
+        <div class="log-panel-actions">
+          <button class="quick-link" data-act="cancelLog">Cancel</button>
+          <button class="btn btn-primary btn-sm" data-act="saveLog">Save</button>
+        </div>
+      </div>
+      <div class="history-list" data-role="historyList"></div>
+    `;
+
+    card.querySelector('[data-act="pin"]').onclick = () => togglePin(item);
+    card.querySelector('[data-act="edit"]').onclick = () => editItem(item);
+    card.querySelector('[data-act="archive"]').onclick = () => toggleArchive(item);
+    card.querySelector('[data-act="delete"]').onclick = () => deleteItem(item);
+    card.querySelector('[data-act="openLog"]').onclick = () => card.querySelector('[data-role="logPanel"]').classList.toggle('open');
+    card.querySelector('[data-act="cancelLog"]').onclick = () => card.querySelector('[data-role="logPanel"]').classList.remove('open');
+    card.querySelector('[data-act="saveLog"]').onclick = () => {
+      const dateVal = card.querySelector('[data-role="dateInput"]').value;
+      const ts = dateVal ? new Date(dateVal).getTime() : Date.now();
+      const note = card.querySelector('[data-role="noteInput"]').value.trim();
+      const tag = card.querySelector('[data-role="tagInput"]').value.trim();
+      addLog(item, note, tag, ts);
+      card.querySelector('[data-role="logPanel"]').classList.remove('open');
+    };
+    card.querySelector('[data-act="quickLog"]').onclick = () => addLog(item, '', item.tag || '', Date.now());
+
+    const micBtn = card.querySelector('[data-act="mic"]');
+    if (micBtn) {
+      let recognition = null, recording = false;
+      micBtn.onclick = () => {
+        const noteEl = card.querySelector('[data-role="noteInput"]');
+        if (recording) { recognition && recognition.stop(); return; }
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        recognition = new SR();
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.onresult = (e) => {
+          let transcript = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) transcript += e.results[i][0].transcript;
+          noteEl.value = (noteEl.value ? noteEl.value + ' ' : '') + transcript.trim();
+        };
+        recognition.onend = () => { recording = false; micBtn.classList.remove('recording'); };
+        recognition.onerror = () => { recording = false; micBtn.classList.remove('recording'); showToast('Voice input unavailable'); };
+        recording = true; micBtn.classList.add('recording'); recognition.start();
+      };
+    }
+
+    const histBtn = card.querySelector('[data-act="toggleHistory"]');
+    if (histBtn) {
+      histBtn.onclick = () => {
+        const hl = card.querySelector('[data-role="historyList"]');
+        hl.classList.toggle('open');
+        if (hl.classList.contains('open')) renderHistory(hl, item);
+      };
+    }
+    return card;
+  }
+
+  function renderHistory(container, item){
+    const logs = (item.logs || []).slice().sort((a,b)=> b.ts - a.ts);
+    container.innerHTML = logs.map(l => `
+      <div class="history-item">
+        <span class="h-text">${l.note ? escapeHtml(l.note) : '<em>No note</em>'}${l.tag ? ` <em>(${escapeHtml(l.tag)})</em>` : ''}</span>
+        <span class="h-date">${fmtDate(l.ts)}<button data-log-id="${l.id}">remove</button></span>
+      </div>
+    `).join('') || '<div class="history-item"><span class="h-text"><em>No logs yet</em></span></div>';
+    container.querySelectorAll('button[data-log-id]').forEach(btn=>{
+      btn.onclick = () => deleteLog(item, btn.getAttribute('data-log-id'));
+    });
+  }
+
+  /* ---------------- Mutations (write to Firestore; UI updates via onSnapshot) ---------------- */
+  function addLog(item, note, tag, ts){
+    const newLogs = (item.logs || []).concat([{ id: uid(), ts: ts || Date.now(), note, tag }]);
+    updateItemDoc(item.id, { logs: newLogs }).then(()=> showToast('Logged'));
+  }
+  function deleteLog(item, logId){
+    const newLogs = (item.logs || []).filter(l=>l.id!==logId);
+    updateItemDoc(item.id, { logs: newLogs });
+  }
+  function togglePin(item){
+    updateItemDoc(item.id, { pinned: !item.pinned });
+  }
+  function toggleArchive(item){
+    updateItemDoc(item.id, { archived: !item.archived }).then(()=> showToast(item.archived ? 'Restored' : 'Archived'));
+  }
+  function editItem(item){
+    const name = prompt('Rename entry:', item.name);
+    if (name === null) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const tag = prompt('Tag (leave blank for none):', item.tag || '');
+    const reminder = prompt('Remind after how many days? (blank = no reminder)', item.reminderDays || '');
+    const partial = { name: trimmed };
+    if (tag !== null) partial.tag = tag.trim();
+    if (reminder !== null) partial.reminderDays = reminder.trim() ? Number(reminder.trim()) : null;
+    updateItemDoc(item.id, partial);
+  }
+  function deleteItem(item){
+    if (!confirm('Delete this entry and all its history? This cannot be undone — consider Archive instead if you might want it later.')) return;
+    deleteItemDoc(item.id);
+  }
+
+  function resizeImageFile(file, maxSize){
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          let { width, height } = img;
+          const scale = Math.min(1, maxSize / Math.max(width, height));
+          canvas.width = width * scale; canvas.height = height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.8));
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const addPanel = document.getElementById('addPanel');
+  document.getElementById('openAddBtn').onclick = () => { addPanel.classList.add('open'); document.getElementById('newName').focus(); };
+  document.getElementById('cancelNewBtn').onclick = () => {
+    addPanel.classList.remove('open');
+    ['newName','newTag','newReminder'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('newAvatar').value = '';
+    document.getElementById('newGroup').value = 'other';
+  };
+  document.getElementById('saveNewBtn').onclick = async () => {
+    const nameInput = document.getElementById('newName');
+    const tagInput = document.getElementById('newTag');
+    const groupInput = document.getElementById('newGroup');
+    const reminderInput = document.getElementById('newReminder');
+    const avatarInput = document.getElementById('newAvatar');
+    const name = nameInput.value.trim();
+    if (!name) { nameInput.focus(); return; }
+    let avatar = null;
+    if (avatarInput.files && avatarInput.files[0]) {
+      try { avatar = await resizeImageFile(avatarInput.files[0], 96); }
+      catch(e) { showToast('Could not process photo'); }
+    }
+    await createItem({
+      name, group: groupInput.value, tag: tagInput.value.trim(),
+      reminderDays: reminderInput.value ? Number(reminderInput.value) : null,
+      avatar, pinned: false, archived: false, createdAt: Date.now(), logs: []
+    });
+    document.getElementById('cancelNewBtn').click();
+    showToast('Added');
+  };
+  document.getElementById('newName').addEventListener('keydown', e=>{ if (e.key === 'Enter') document.getElementById('saveNewBtn').click(); });
+
+  document.getElementById('groupPills').addEventListener('click', (e) => {
+    const btn = e.target.closest('.pill');
+    if (!btn) return;
+    if (btn.id === 'archivedPill') {
+      showArchived = !showArchived;
+      render();
+      return;
+    }
+    document.querySelectorAll('#groupPills .pill[data-group]').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    activeGroup = btn.getAttribute('data-group');
+    render();
+  });
+
+  searchInput.addEventListener('input', render);
+  tagFilter.addEventListener('change', render);
+  sortSelect.addEventListener('change', render);
+
+  document.getElementById('exportBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0,10);
+    a.href = url; a.download = `last-time-backup-${stamp}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+    showToast('Backup downloaded');
+  };
+
+  setInterval(()=> { if (loaded) render(); }, 60000);
+})();
+</script>
+</body>
+</html>
